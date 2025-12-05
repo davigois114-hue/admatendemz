@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Painel ADM - Chat & Dashboard</title>
+
+<style>
+:root{
+  --bg:#06070a;
+  --panel:#081021;
+  --card:#0d1720;
+  --muted:#9aa6b2;
+  --accent:#70c0ff;
+  --green:#45d48a;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; font-family:Inter, Arial, sans-serif; background:linear-gradient(180deg,#04060a,#07101a);
+  color:#e7f2fb;
+  min-height:100vh;
+}
+
+/* layout */
+.container{display:grid;grid-template-columns:260px 1fr;gap:16px;padding:18px;max-width:1200px;margin:0 auto;}
+.panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:14px;border:1px solid rgba(255,255,255,0.02);}
+
+/* login modal */
+.loginModal{position:fixed;inset:0;background:linear-gradient(180deg, rgba(1,2,6,0.6), rgba(2,4,9,0.6));display:flex;align-items:center;justify-content:center;z-index:40}
+.loginCard{width:360px;background:#07141b;padding:18px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+.loginCard h2{margin:0 0 8px 0}
+.loginCard .row{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.loginCard input{padding:10px;border-radius:8px;border:none;background:rgba(255,255,255,0.02);color:inherit}
+
+/* sidebar ticket list */
+.ticketsList{height:75vh;overflow:auto;padding:8px}
+.ticketCard{padding:12px;border-radius:10px;margin-bottom:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.0));cursor:pointer;border:1px solid rgba(255,255,255,0.02)}
+.ticketCard:hover{transform:translateY(-3px);transition:transform 160ms}
+.ticketTitle{font-weight:600}
+.ticketMeta{font-size:12px;color:var(--muted);margin-top:6px;display:flex;justify-content:space-between}
+
+/* main area: header + chat area */
+.mainHeader{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:10px 6px}
+.controls{display:flex;gap:8px;align-items:center}
+.btn{padding:8px 10px;border-radius:8px;border:none;background:var(--accent);color:#012;cursor:pointer;font-weight:600}
+
+/* dashboard */
+.dashboard{display:flex;gap:12px;margin-bottom:12px}
+.stat{flex:1;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.0));padding:12px;border-radius:10px}
+.stat h3{margin:0;font-size:14px}
+.stat .num{font-size:22px;font-weight:700;margin-top:8px}
+
+/* chart fake (simple bars) */
+.chart{display:flex;gap:8px;align-items:end;height:70px;padding:8px}
+.bar{flex:1;border-radius:6px;background:linear-gradient(180deg,var(--accent), #176fb8);opacity:0.95;display:flex;align-items:flex-end;justify-content:center;color:#012;font-weight:700;padding-bottom:6px}
+
+/* chat area */
+.chatWrap{display:flex;flex-direction:column;height:72vh;border-radius:10px;overflow:hidden}
+.chatBox{flex:1;padding:12px;overflow:auto;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.0))}
+.chatRow{display:flex;gap:10px;align-items:flex-end;margin-bottom:8px}
+.bubble{max-width:76%;padding:10px 12px;border-radius:12px;box-shadow:0 6px 20px rgba(2,6,23,0.6);font-size:14px}
+.bubble.client{background:linear-gradient(180deg,#2f9eff,#1b7be6);color:#fff;margin-left:auto;border-bottom-right-radius:4px;}
+.bubble.adm{background:#071427;color:#e6f4ff;border-bottom-left-radius:4px}
+
+/* input area in admin */
+.replyBar{display:flex;gap:8px;padding:12px;border-top:1px solid rgba(255,255,255,0.02);background:linear-gradient(180deg, rgba(255,255,255,0.00), rgba(255,255,255,0.01))}
+.replyBar input{flex:1;padding:10px;border-radius:8px;border:none;background:rgba(255,255,255,0.02);color:inherit}
+.replyBar .file{font-size:13px;color:var(--muted);cursor:pointer}
+
+/* avatar small */
+.smallAv{width:40px;height:40px;border-radius:50%;overflow:hidden;flex:0 0 40px}
+
+/* responsive */
+@media (max-width:900px){
+  .container{grid-template-columns:1fr; padding:12px}
+  .ticketsList{height:26vh}
+  .chatWrap{height:56vh}
+  .loginCard{width:92%}
+}
+</style>
+</head>
+<body>
+
+<!-- Login modal (fake) -->
+<div id="loginModal" class="loginModal" aria-hidden="false">
+  <div class="loginCard panel" role="dialog" aria-modal="true" aria-label="Login administrador">
+    <h2>Login ADM (Fake)</h2>
+    <div class="row">
+      <input id="admUser" placeholder="Usuário (admin)" value="" />
+      <input id="admPass" placeholder="Senha (1234)" type="password" />
+      <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end">
+        <button id="loginBtn" class="btn">Entrar</button>
+      </div>
+      <div style="font-size:13px;color:var(--muted);margin-top:8px">Credenciais de teste: <b>admin / 1234</b></div>
+    </div>
+  </div>
+</div>
+
+<div class="container" id="app" aria-hidden="true">
+  <!-- left sidebar -->
+  <div class="panel">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="width:56px;height:56px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,var(--accent),#6ec6ff);font-weight:700">ADM</div>
+      <div>
+        <div style="font-weight:700">Painel Administrativo</div>
+        <div style="font-size:13px;color:var(--muted)">Conectado localmente</div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px" class="dashboard">
+      <div class="stat">
+        <h3>Total Tickets</h3>
+        <div class="num" id="statTotal">0</div>
+      </div>
+      <div class="stat">
+        <h3>Abertos</h3>
+        <div class="num" id="statOpen">0</div>
+      </div>
+    </div>
+
+    <div style="margin-top:8px">
+      <div style="font-size:13px;color:var(--muted);margin-bottom:6px">Mini gráfico (conversa recentes)</div>
+      <div class="chart" id="miniChart"></div>
+    </div>
+
+    <hr style="opacity:0.06;margin:12px 0">
+
+    <div style="font-weight:700;margin-bottom:8px">Conversas</div>
+    <div class="ticketsList" id="ticketsList" aria-live="polite"></div>
+  </div>
+
+  <!-- main -->
+  <div>
+    <div class="panel">
+      <div class="mainHeader">
+        <div>
+          <div id="selHeaderTitle" style="font-weight:700">Selecione uma conversa</div>
+          <div style="font-size:13px;color:var(--muted)" id="selSub">Detalhes do ticket aparecerão aqui</div>
+        </div>
+        <div class="controls">
+          <button class="btn" id="refreshBtn">Atualizar</button>
+          <button class="btn" id="logoutBtn" style="background:#ff7b7b">Sair</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel chatWrap">
+      <div class="chatBox" id="chatBox" aria-live="polite"></div>
+
+      <div class="replyBar">
+        <input id="admMsgInput" placeholder="Digite sua resposta..." />
+        <label class="file"> <input id="admFile" type="file" accept="image/*" style="display:none"> Anexar </label>
+        <button id="sendAdmBtn" class="btn">Enviar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+  admin.html
+  - Fake login (admin/1234). On successful "login", we show the app and set localStorage flag 'adm_logged'
+  - Dashboard fake: total tickets, open tickets, mini bar chart (based on message counts)
+  - Ticket list, select ticket, chat with client (messages saved in localStorage)
+  - Avatar upload for adm (stored in localStorage)
+  - Sounds via WebAudio for send/receive
+  - Comments explain localStorage interactions
+*/
+
+/* --------- Sounds (WebAudio) ---------- */
+const audioCtx = window.AudioContext ? new AudioContext() : null;
+function playToneAdm(type='send'){
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = 'triangle';
+  if (type==='send'){ o.frequency.setValueAtTime(680, now); g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(0.14, now+0.01); g.gain.exponentialRampToValueAtTime(0.0001, now+0.25); }
+  else { o.frequency.setValueAtTime(420, now); g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(0.16, now+0.01); g.gain.exponentialRampToValueAtTime(0.0001, now+0.35); }
+  o.connect(g); g.connect(audioCtx.destination); o.start(now); o.stop(now+0.4);
+}
+
+/* ---------- localStorage helpers ---------- */
+function getTickets(){ try { return JSON.parse(localStorage.getItem('tickets') || '[]') || []; } catch(e){ return []; } }
+function saveTickets(tks){ localStorage.setItem('tickets', JSON.stringify(tks)); }
+
+/* Ensure compatibility with older simple tickets */
+function ensureTicketSchema(t){
+  if (!t.mensagens) {
+    const msgs = [];
+    if (t.mensagem) msgs.push({autor:'Cliente', texto:t.mensagem, hora: t.data || new Date().toLocaleTimeString('pt-BR')});
+    t.mensagens = msgs;
+  }
+  return t;
+}
+
+/* ---------- Login (fake) ---------- */
+const loginModal = document.getElementById('loginModal');
+const admUser = document.getElementById('admUser');
+const admPass = document.getElementById('admPass');
+const loginBtn = document.getElementById('loginBtn');
+const app = document.getElementById('app');
+
+function checkLoginState(){
+  const logged = localStorage.getItem('adm_logged') === 'true';
+  if (logged){ loginModal.style.display = 'none'; app.setAttribute('aria-hidden','false'); app.style.display='grid'; }
+  else { loginModal.style.display = ''; app.setAttribute('aria-hidden','true'); app.style.display='none'; }
+}
+loginBtn.addEventListener('click', ()=>{
+  const u = admUser.value.trim() || 'admin';
+  const p = admPass.value.trim() || '';
+  // fake credential
+  if (u === 'admin' && p === '1234'){
+    localStorage.setItem('adm_logged','true');
+    // optionally set adm avatar placeholder
+    if (!localStorage.getItem('adm_avatar')){
+      const svg = 'data:image/svg+xml;utf8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="100%" height="100%" fill="#70c0ff"/><text x="50%" y="56%" font-size="30" text-anchor="middle" fill="#012">ADM</text></svg>`);
+      localStorage.setItem('adm_avatar', svg);
+    }
+    checkLoginState();
+    initApp();
+  } else {
+    alert('Credenciais inválidas. Use admin / 1234 para testar.');
+  }
+});
+document.getElementById('logoutBtn').addEventListener('click', ()=>{
+  localStorage.setItem('adm_logged','false');
+  checkLoginState();
+});
+
+/* ---------- UI references ---------- */
+const ticketsList = document.getElementById('ticketsList');
+const statTotal = document.getElementById('statTotal');
+const statOpen = document.getElementById('statOpen');
+const miniChart = document.getElementById('miniChart');
+const selHeaderTitle = document.getElementById('selHeaderTitle');
+const selSub = document.getElementById('selSub');
+const chatBox = document.getElementById('chatBox');
+const admMsgInput = document.getElementById('admMsgInput');
+const sendAdmBtn = document.getElementById('sendAdmBtn');
+const refreshBtn = document.getElementById('refreshBtn');
+const admFile = document.getElementById('admFile');
+
+let selectedTicketId = null;
+
+/* ---------- Render tickets list & dashboard ---------- */
+function renderTicketsList(){
+  const tickets = getTickets().map(ensureTicketSchema).sort((a,b)=>b.id - a.id);
+  ticketsList.innerHTML = '';
+  tickets.forEach(t=>{
+    const div = document.createElement('div');
+    div.className = 'ticketCard';
+    div.innerHTML = `<div style="display:flex;gap:8px;align-items:center">
+      <div class="smallAv"><img src="${t.avatar || (localStorage.getItem('cliente_avatar')|| defaultClientAv())}" style="width:100%;height:100%;object-fit:cover"></div>
+      <div style="flex:1">
+        <div class="ticketTitle">#${t.id} — ${escapeHTML(t.assunto || (t.nome || 'Cliente'))}</div>
+        <div class="ticketMeta"><span>${t.status || 'Aberto'}</span><span>${t.data || ''}</span></div>
+      </div>
+    </div>`;
+    div.onclick = ()=> selectTicket(t.id);
+    ticketsList.appendChild(div);
+  });
+
+  // stats
+  statTotal.innerText = tickets.length;
+  statOpen.innerText = tickets.filter(x=>x.status === 'Aberto').length;
+
+  // mini chart: use last 6 tickets and show message counts as bars
+  miniChart.innerHTML = '';
+  const last = tickets.slice(0,6).reverse();
+  const max = Math.max(1, ...last.map(x=> (x.mensagens || []).length ));
+  last.forEach(x=>{
+    const h = Math.max(6, Math.round(((x.mensagens||[]).length / max) * 70));
+    const b = document.createElement('div');
+    b.className = 'bar';
+    b.style.height = h + 'px';
+    b.title = `#${x.id} — ${ (x.mensagens||[]).length } msgs`;
+    b.innerText = (x.mensagens||[]).length;
+    miniChart.appendChild(b);
+  });
+}
+
+/* ---------- select ticket ---------- */
+function selectTicket(id){
+  selectedTicketId = id;
+  // header
+  const t = getTickets().map(ensureTicketSchema).find(x=>x.id===id);
+  if (!t) return;
+  selHeaderTitle.innerText = `Ticket #${t.id} — ${t.assunto || t.nome || 'Cliente'}`;
+  selSub.innerText = `Status: ${t.status || 'Aberto'} • Iniciado: ${t.data || ''}`;
+  renderChatForTicket(t);
+}
+
+/* ---------- render chat for selected ticket ---------- */
+function renderChatForTicket(t){
+  chatBox.innerHTML = '';
+  (t.mensagens || []).forEach(m=>{
+    const row = document.createElement('div');
+    row.className = 'chatRow';
+    const av = document.createElement('div'); av.className = 'smallAv';
+    const img = document.createElement('img'); img.style.width='100%'; img.style.height='100%'; img.style.objectFit='cover';
+    img.src = m.autor === 'Adm' ? (localStorage.getItem('adm_avatar') || '') : (t.avatar || localStorage.getItem('cliente_avatar') || defaultClientAv());
+    av.appendChild(img);
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble ' + (m.autor === 'Cliente' ? 'client' : 'adm');
+    bubble.innerHTML = `<strong>${m.autor}</strong>: ${escapeHTML(m.texto)} <div style="font-size:12px;color:var(--muted);margin-top:8px">${m.hora||''}</div>`;
+
+    if (m.autor === 'Cliente'){
+      row.style.justifyContent = 'flex-end';
+      row.appendChild(bubble);
+      row.appendChild(av);
+    } else {
+      row.style.justifyContent = 'flex-start';
+      row.appendChild(av);
+      row.appendChild(bubble);
+    }
+    chatBox.appendChild(row);
+  });
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+/* ---------- sending message as ADM ---------- */
+sendAdmBtn.addEventListener('click', sendAdmMessage);
+admMsgInput.addEventListener('keydown', e=>{ if (e.key === 'Enter') sendAdmMessage(); });
+
+function sendAdmMessage(){
+  const txt = admMsgInput.value.trim();
+  if (!txt || !selectedTicketId) return;
+  const tickets = getTickets().map(ensureTicketSchema);
+  const t = tickets.find(x=>x.id === selectedTicketId);
+  if (!t) return;
+  const m = {autor:'Adm', texto:txt, hora:new Date().toLocaleTimeString('pt-BR')};
+  t.mensagens.push(m);
+  // optionally update status to 'Em Andamento' when ADM replies
+  if (t.status === 'Aberto') t.status = 'Em Andamento';
+  saveTickets(tickets);
+  renderChatForTicket(t);
+  admMsgInput.value = '';
+  playToneAdm('send');
+}
+
+/* file attachment (ADM avatar change or attachment) */
+admFile.addEventListener('change', e=>{
+  const f = e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = ()=> {
+    // store adm avatar for messages
+    localStorage.setItem('adm_avatar', reader.result);
+    // re-render current chat to show new avatar
+    const t = getTickets().map(ensureTicketSchema).find(x=>x.id===selectedTicketId);
+    if (t) renderChatForTicket(t);
+  };
+  reader.readAsDataURL(f);
+});
+
+/* ---------- detect new client message (polling localStorage) ---------- */
+// store last counts for each ticket
+let lastCounts = {};
+function detectNewClientMsgs(){
+  const tickets = getTickets().map(ensureTicketSchema);
+  tickets.forEach(t=>{
+    const c = (t.mensagens || []).filter(m=>m.autor==='Cliente').length;
+    if (!lastCounts[t.id]) lastCounts[t.id] = c;
+    if (c > lastCounts[t.id]){
+      // new client message arrived
+      playToneAdm('receive');
+      // if currently selected, re-render and maybe highlight
+      if (t.id === selectedTicketId) {
+        renderChatForTicket(t);
+        chatBox.animate([{transform:'translateY(6px)'},{transform:'translateY(0)'}],{duration:240});
+      } else {
+        // small flash in ticketsList for that ticket (find and flash)
+        const cards = Array.from(ticketsList.children);
+        const card = cards.find(node => node.innerText.includes('#'+t.id));
+        if (card) card.animate([{background:'#073b53'},{background:'transparent'}],{duration:600});
+      }
+      // update lastCounts
+      lastCounts[t.id] = c;
+      renderTicketsList();
+    }
+  });
+}
+setInterval(detectNewClientMsgs, 1000);
+
+/* ---------- refresh button ---------- */
+refreshBtn.addEventListener('click', ()=>{ renderTicketsList(); if (selectedTicketId){ const t = getTickets().map(ensureTicketSchema).find(x=>x.id===selectedTicketId); if (t) renderChatForTicket(t); }});
+
+/* ---------- helpers ---------- */
+function escapeHTML(s=''){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function defaultClientAv(){ return 'data:image/svg+xml;utf8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="100%" height="100%" fill="#2f9eff"/><text x="50%" y="56%" font-size="56" text-anchor="middle" fill="white" font-family="Arial">C</text></svg>`); }
+
+/* ---------- initial app load ---------- */
+function initApp(){
+  renderTicketsList();
+  // select first ticket by default
+  const tks = getTickets().map(ensureTicketSchema).sort((a,b)=>b.id-a.id);
+  if (tks.length) selectTicket(tks[0].id);
+}
+checkLoginState();
+if (localStorage.getItem('adm_logged') === 'true') initApp();
+
+/* When the page loads, set up lastCounts baseline */
+(function(){ const tickets = getTickets().map(ensureTicketSchema); tickets.forEach(t=> lastCounts[t.id] = (t.mensagens||[]).filter(m=>m.autor==='Cliente').length ); })();
+
+</script>
+</body>
+</html>
